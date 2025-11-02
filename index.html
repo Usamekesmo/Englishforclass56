@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>لعبة مطابقة الكلمات (4x4)</title>
+    <style>
+        /* CSS for styling the game */
+        @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;700&display=swap');
+
+        :root {
+            --primary-color: #2c3e50;
+            --secondary-color: #3498db;
+            --background-color: #ecf0f1;
+            --card-color: #ffffff;
+            --correct-color: #2ecc71;
+        }
+
+        body {
+            font-family: 'Cairo', sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            background-color: var(--background-color);
+            margin: 0;
+            padding: 10px;
+            perspective: 1000px;
+        }
+
+        .game-container {
+            width: 95%;
+            max-width: 600px; /* Adjusted max-width for a square-like grid */
+        }
+
+        .game-board {
+            display: grid;
+            /* This creates a 4x4 grid */
+            grid-template-columns: repeat(4, 1fr);
+            grid-template-rows: repeat(4, 1fr);
+            gap: 10px;
+            aspect-ratio: 1 / 1; /* Makes the grid a perfect square */
+            display: none; /* Initially hidden */
+        }
+
+        .card {
+            background-color: var(--secondary-color);
+            color: white;
+            border-radius: 10px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 1.2rem; /* Adjusted font size for smaller cards */
+            cursor: pointer;
+            position: relative;
+            transform-style: preserve-3d;
+            transition: transform 0.6s;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+        }
+
+        .card .card-face {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            backface-visibility: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            border-radius: 10px;
+            text-align: center;
+            padding: 5px;
+        }
+
+        .card .card-front {
+            background-color: var(--card-color);
+            color: var(--primary-color);
+            transform: rotateY(180deg);
+        }
+
+        .card .card-back {
+            background-color: var(--secondary-color);
+            font-size: 2.5rem;
+        }
+
+        .card.is-flipped {
+            transform: rotateY(180deg);
+        }
+        
+        .card.is-matched {
+            transform: rotateY(180deg);
+            background-color: var(--correct-color);
+            cursor: default;
+            pointer-events: none;
+        }
+
+        .card.is-matched .card-front {
+            background-color: var(--correct-color);
+            color: white;
+        }
+
+        .info-container {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 20px;
+            font-size: 1.2rem;
+            color: var(--primary-color);
+        }
+
+        /* Screens Styling */
+        .screen {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.8);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+            text-align: center;
+            color: white;
+        }
+
+        .screen-content {
+            background-color: var(--background-color);
+            padding: 40px;
+            border-radius: 15px;
+            color: var(--primary-color);
+            width: 90%;
+            max-width: 500px;
+        }
+
+        .screen h1 {
+            margin-top: 0;
+        }
+
+        .screen input {
+            padding: 10px;
+            font-size: 1rem;
+            border-radius: 5px;
+            border: 2px solid var(--secondary-color);
+            width: 80%;
+            margin-bottom: 20px;
+            font-family: 'Cairo', sans-serif;
+        }
+
+        .screen button {
+            padding: 12px 25px;
+            font-size: 1.1rem;
+            border: none;
+            border-radius: 5px;
+            background-color: var(--secondary-color);
+            color: white;
+            cursor: pointer;
+            transition: background-color 0.3s;
+            font-family: 'Cairo', sans-serif;
+        }
+
+        .screen button:hover {
+            background-color: #2980b9;
+        }
+        
+        .hidden {
+            display: none;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Start Screen -->
+    <div id="start-screen" class="screen">
+        <div class="screen-content">
+            <h1>لعبة مطابقة الكلمات</h1>
+            <p>أدخل اسمك لبدء اللعب</p>
+            <input type="text" id="player-name" placeholder="الاسم..." required>
+            <button id="start-game-btn">ابدأ اللعبة</button>
+        </div>
+    </div>
+
+    <!-- Game Content -->
+    <div class="game-container">
+        <div class="info-container">
+            <div id="player-display">اللاعب: </div>
+            <div id="clicks-counter">النقرات: 0</div>
+        </div>
+        <div id="game-board" class="game-board"></div>
+    </div>
+
+    <!-- End Screen -->
+    <div id="end-screen" class="screen hidden">
+        <div class="screen-content">
+            <h1 id="end-title">تهانينا!</h1>
+            <p id="end-message">لقد أكملت اللعبة بنجاح.</p>
+            <button id="restart-game-btn">العب مرة أخرى</button>
+        </div>
+    </div>
+
+    <script>
+        // --- Telegram Bot Configuration ---
+        const TELEGRAM_BOT_TOKEN = 'YOUR_BOT_TOKEN'; // ضع التوكن الخاص ببوت تليجرام هنا
+        const TELEGRAM_CHAT_ID = 'YOUR_CHANNEL_ID';   // ضع معرف القناة أو المجموعة هنا
+
+        // --- Game Data (8 pairs for a 16-card grid) ---
+        const words = [
+            { en: 'window', ar: 'نافذة' },
+            { en: 'door', ar: 'باب' },
+            { en: 'book', ar: 'كتاب' },
+            { en: 'table', ar: 'طاولة' },
+            { en: 'desk', ar: 'مقعد' },
+            { en: 'teacher', ar: 'معلم' },
+            { en: 'student', ar: 'طالب' },
+            { en: 'class', ar: 'صف' }
+        ];
+
+        // --- DOM Elements ---
+        const gameBoard = document.getElementById('game-board');
+        const clicksCounter = document.getElementById('clicks-counter');
+        const startScreen = document.getElementById('start-screen');
+        const endScreen = document.getElementById('end-screen');
+        const startGameBtn = document.getElementById('start-game-btn');
+        const restartGameBtn = document.getElementById('restart-game-btn');
+        const playerNameInput = document.getElementById('player-name');
+        const playerDisplay = document.getElementById('player-display');
+        const endMessage = document.getElementById('end-message');
+
+        // --- Game State ---
+        let playerName = '';
+        let clicks = 0;
+        let firstCard = null;
+        let secondCard = null;
+        let lockBoard = false;
+        let matchedPairs = 0;
+        
+        // --- Speech Synthesis (with safety check) ---
+        let synth = null;
+        let ukMaleVoice = null;
+        const speechApiSupported = 'speechSynthesis' in window;
+
+        if (speechApiSupported) {
+            synth = window.speechSynthesis;
+            
+            const setVoice = () => {
+                const voices = synth.getVoices();
+                ukMaleVoice = voices.find(voice => voice.lang === 'en-GB' && voice.name.includes('Male')) ||
+                              voices.find(voice => voice.lang === 'en-GB');
+                if (!ukMaleVoice) console.warn("لم يتم العثور على صوت بريطاني.");
+            };
+            
+            synth.onvoiceschanged = setVoice;
+            setVoice();
+        } else {
+            console.warn("واجهة برمجة تطبيقات النطق غير مدعومة في هذا المتصفح.");
+        }
+
+        // --- Functions ---
+
+        function speak(text) {
+            if (!speechApiSupported || !synth || synth.speaking) return;
+            if (text !== '') {
+                const utterThis = new SpeechSynthesisUtterance(text);
+                if (ukMaleVoice) utterThis.voice = ukMaleVoice;
+                utterThis.pitch = 1;
+                utterThis.rate = 0.9;
+                synth.speak(utterThis);
+            }
+        }
+
+        function shuffle(array) {
+            array.sort(() => Math.random() - 0.5);
+        }
+
+        function createBoard() {
+            gameBoard.innerHTML = '';
+            clicks = 0;
+            matchedPairs = 0;
+            clicksCounter.textContent = `النقرات: 0`;
+            lockBoard = false;
+
+            const cardItems = [];
+            words.forEach(word => {
+                cardItems.push({ type: 'word', value: word.en, pairId: word.en });
+                cardItems.push({ type: 'meaning', value: word.ar, pairId: word.en });
+            });
+
+            shuffle(cardItems);
+
+            cardItems.forEach(item => {
+                const card = document.createElement('div');
+                card.classList.add('card');
+                card.dataset.pairId = item.pairId;
+                card.dataset.type = item.type;
+
+                card.innerHTML = `
+                    <div class="card-face card-front">${item.value}</div>
+                    <div class="card-face card-back">?</div>
+                `;
+
+                card.addEventListener('click', flipCard);
+                gameBoard.appendChild(card);
+            });
+        }
+
+        function flipCard() {
+            if (lockBoard || this === firstCard) return;
+
+            this.classList.add('is-flipped');
+
+            if (!firstCard) {
+                firstCard = this;
+                if (firstCard.dataset.type === 'word') {
+                    speak(firstCard.querySelector('.card-front').textContent);
+                }
+                return;
+            }
+
+            secondCard = this;
+            lockBoard = true;
+            updateClicks();
+            checkForMatch();
+        }
+
+        function checkForMatch() {
+            const isMatch = firstCard.dataset.pairId === secondCard.dataset.pairId;
+            isMatch ? disableCards() : unflipCards();
+        }
+
+        function disableCards() {
+            firstCard.classList.add('is-matched');
+            secondCard.classList.add('is-matched');
+            
+            firstCard.removeEventListener('click', flipCard);
+            secondCard.removeEventListener('click', flipCard);
+
+            matchedPairs++;
+            resetBoard();
+
+            if (matchedPairs === words.length) {
+                setTimeout(endGame, 1000);
+            }
+        }
+
+        function unflipCards() {
+            setTimeout(() => {
+                firstCard.classList.remove('is-flipped');
+                secondCard.classList.remove('is-flipped');
+                resetBoard();
+            }, 1200);
+        }
+
+        function resetBoard() {
+            [firstCard, secondCard, lockBoard] = [null, null, false];
+        }
+
+        function updateClicks() {
+            clicks++;
+            clicksCounter.textContent = `النقرات: ${clicks}`;
+        }
+
+        async function sendResultToTelegram() {
+            if (!TELEGRAM_BOT_TOKEN || !TELEGRAM_CHAT_ID || TELEGRAM_BOT_TOKEN === 'YOUR_BOT_TOKEN') {
+                console.log("لم يتم تكوين بوت تليجرام. تخطي إرسال النتيجة.");
+                return;
+            }
+            const message = `🎉 لاعب جديد أكمل اللعبة! 🎉\n\n👤 الاسم: ${playerName}\n🔢 عدد المحاولات (النقرات): ${clicks}`;
+            const url = `https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`;
+
+            try {
+                const response = await fetch(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ chat_id: TELEGRAM_CHAT_ID, text: message }),
+                });
+                const data = await response.json();
+                if (data.ok) {
+                    console.log('تم إرسال النتيجة إلى تليجرام بنجاح!');
+                } else {
+                    console.error('فشل إرسال النتيجة إلى تليجرام:', data.description);
+                    alert('حدث خطأ أثناء إرسال النتيجة إلى تليجرام.');
+                }
+            } catch (error) {
+                console.error('خطأ في الشبكة:', error);
+                alert('لا يمكن الوصول إلى خادم تليجرام.');
+            }
+        }
+
+        function endGame() {
+            endMessage.textContent = `لقد أكملت اللعبة في ${clicks} نقرة. سيتم إرسال نتيجتك.`;
+            endScreen.classList.remove('hidden');
+            sendResultToTelegram();
+        }
+
+        // --- Event Listeners ---
+        startGameBtn.addEventListener('click', () => {
+            const name = playerNameInput.value.trim();
+            if (name) {
+                playerName = name;
+                playerDisplay.textContent = `اللاعب: ${playerName}`;
+                startScreen.classList.add('hidden');
+                gameBoard.style.display = 'grid';
+                createBoard();
+            } else {
+                alert('الرجاء إدخال اسمك.');
+            }
+        });
+
+        restartGameBtn.addEventListener('click', () => {
+            endScreen.classList.add('hidden');
+            startScreen.classList.remove('hidden');
+            playerNameInput.value = '';
+        });
+    </script>
+
+</body>
+</html>
